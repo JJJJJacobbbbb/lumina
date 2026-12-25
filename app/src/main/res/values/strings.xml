@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Lumina</string>
+    <string name="accessibility_screenshot_desc">仅用于在点击悬浮窗截屏时获取当前屏幕画面以进行框选提问，不监听任何输入或页面事件。</string>
+</resources>

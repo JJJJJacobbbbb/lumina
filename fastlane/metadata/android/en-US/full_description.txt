@@ -1,0 +1,8 @@
+Lumina is an open-source Generative UI (GenUI) AI learning companion for Android built with Kotlin and Jetpack Compose.
+
+Instead of plain text replies, models can mix Markdown, math notation, and live interactive teaching widgets inside a single conversation:
+- Native Declarative GenUI (genui-v1): interactive sliders, crosshair plots, 2D canvas/SVG, 3D plotting, and local math recalculation via a pure Kotlin SafeExpressionEngine (zero extra API calls when dragging sliders).
+- Offline Hardened Sandbox (genui-html-v1): bundles KaTeX, Chart.js, and Three.js offline with zero CDN access, strict CSP, and blocked external network requests.
+- Multi-Provider Streaming LLM: OpenAI (and compatible endpoints), Anthropic, and Gemini with reasoning effort controls, web search, context window management, and Android Keystore AES-256-GCM key encryption.
+- System-Wide Floating Study Overlay: edge-snapping floating orb, compact GenUI overlay, region screenshot Q&A, and inline camera capture.
+- Ivory Tide Editorial Design: calm, bubbleless reading layout for phones and tablets.

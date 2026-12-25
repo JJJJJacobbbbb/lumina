@@ -1,0 +1,8 @@
+Lumina 是一款面向 Android 的开源生成式交互界面（Generative UI）AI 学习伴侣，基于 Kotlin 与 Jetpack Compose 构建。
+
+大模型可在同一条回答中自由混排 Markdown、数学公式与可交互教学组件：
+- 声明式原生组件（genui-v1）：原生 Compose 渲染滑块、十字线函数图像、矢量绘图与 3D 绘图，内置纯 Kotlin 安全表达式引擎，拖动参数本地实时重算，零额外 API 请求。
+- 离线加固沙箱（genui-html-v1）：离线打包 KaTeX、Chart.js、Three.js，零外网 CDN 依赖，阻断全部外部网络请求并自动注入应用主题变量。
+- 多供应商流式模型：原生支持 OpenAI（及兼容接口）、Anthropic、Gemini 流式对话、推理强度调节、联网搜索、长期记忆与 Android Keystore AES-256-GCM 密钥加密。
+- 全局悬浮窗与区域框选截屏：吸边悬浮球 + 共享 GenUI 引擎的紧凑悬浮窗，支持区域框选截屏与连续多图提问。
+- Ivory Tide 书页式极简排版：手机单栏与平板双栏自适应布局。

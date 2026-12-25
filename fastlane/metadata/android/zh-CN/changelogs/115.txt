@@ -1,0 +1,5 @@
+- Lumina v2.9.2（Ivory Tide）首次开源发布
+- 双层 GenUI 引擎：原生 Compose 交互组件 + 离线加固 KaTeX / Chart.js / Three.js 沙箱
+- 支持 OpenAI / Anthropic / Gemini 多供应商流式输出、推理强度调节与联网搜索
+- 全局吸边悬浮球、悬浮窗 GenUI 与区域框选截屏提问
+- 采用 Ivory Tide 极简阅读设计规范（AGPL-3.0 开源）

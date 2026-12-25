@@ -1,0 +1,5 @@
+- Initial open-source release of Lumina v2.9.2 (Ivory Tide)
+- Dual-tier GenUI engine: native Compose declarative widgets + offline hardened KaTeX/Chart.js/Three.js sandbox
+- Multi-provider SSE streaming (OpenAI, Anthropic, Gemini) with reasoning effort & web search
+- System-wide floating overlay with on-demand region screenshot Q&A & inline camera
+- Ivory Tide editorial design system (AGPL-3.0)

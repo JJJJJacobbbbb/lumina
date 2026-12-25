@@ -1,0 +1,1 @@
+Generative UI AI learning companion with offline KaTeX/3D & floating overlay
