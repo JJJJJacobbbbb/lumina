@@ -138,6 +138,12 @@ interface MessageDao {
 
     @Query("UPDATE messages SET deletedAt = :now, updatedAt = :now WHERE id = :id")
     suspend fun softDelete(id: String, now: Long)
+
+    @Query("UPDATE messages SET deletedAt = :now, updatedAt = :now WHERE conversationId = :conversationId AND deletedAt IS NULL")
+    suspend fun softDeleteByConversation(conversationId: String, now: Long)
+
+    @Query("SELECT attachmentHashesJson FROM messages WHERE deletedAt IS NULL AND attachmentHashesJson != '[]'")
+    suspend fun listActiveAttachmentHashesJson(): List<String>
 }
 
 @Dao
@@ -150,6 +156,9 @@ interface AttachmentDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(entity: AttachmentEntity)
+
+    @Query("DELETE FROM attachments WHERE sha256 = :hash")
+    suspend fun deleteByHash(hash: String)
 }
 
 @Dao

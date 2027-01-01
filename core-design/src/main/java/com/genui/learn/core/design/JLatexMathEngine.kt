@@ -198,6 +198,7 @@ private val explicitMathRegex = Regex(
 
 private val latexCommandProbe = Regex("""\\[a-zA-Z]{2,}|\\[,;!]|\\\{|\\\}""")
 private val mathScriptProbe = Regex("""[A-Za-z0-9)\]}∫∑∏](\^\{[^}]+\}|\^[(][^)]+[)]|\^[A-Za-z0-9+\-∞*]|_\{[^}]+\}|_[A-Za-z0-9∞](?![A-Za-z0-9_]))""")
+private val peelProseRegex = Regex("""^([A-Za-z][A-Za-z0-9\s:.,-]*?\s+)([\\A-Za-z0-9|(\[]+(?:[_^\\].*))$""")
 
 private fun looksLikeBareLatex(s: String): Boolean {
     val t = s.trim()
@@ -243,7 +244,7 @@ private fun splitBareMathFromText(chunk: String, out: MutableList<MathSegment>) 
                 if (leadingSpaces.isNotEmpty()) out.add(MathSegment.TextSeg(leadingSpaces))
                 // If span looks like "canvas label  e^{i\theta}" (plain English words + trailing math token),
                 // peel leading pure-word prose so English stays in normal text font.
-                val peel = Regex("""^([A-Za-z][A-Za-z0-9\s:.,-]*?\s+)([\\A-Za-z0-9|(\[]+(?:[_^\\].*))$""").find(trimmed)
+                val peel = peelProseRegex.find(trimmed)
                 if (peel != null && !latexCommandProbe.containsMatchIn(peel.groupValues[1]) && !mathScriptProbe.containsMatchIn(peel.groupValues[1])) {
                     out.add(MathSegment.TextSeg(peel.groupValues[1]))
                     out.add(MathSegment.InlineMathSeg(peel.groupValues[2].trim()))

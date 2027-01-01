@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.util.LruCache
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -51,6 +52,15 @@ private val uniSubMap = mapOf(
     's' to 'ₛ', 't' to 'ₜ', 'u' to 'ᵤ', 'v' to 'ᵥ', 'x' to 'ₓ',
 )
 private val uniSubValues = uniSubMap.values.toSet()
+
+private val canvasSegmentCache = object : LruCache<String, List<MathSegment>>(128) {}
+
+private fun cachedMathSegments(raw: String): List<MathSegment> {
+    synchronized(canvasSegmentCache) { canvasSegmentCache.get(raw) }?.let { return it }
+    val segments = segmentMathText(raw)
+    synchronized(canvasSegmentCache) { canvasSegmentCache.put(raw, segments) }
+    return segments
+}
 
 private val uniSupMap = mapOf(
     '0' to '⁰', '1' to '¹', '2' to '²', '3' to '³', '4' to '⁴',
@@ -1045,7 +1055,7 @@ fun drawMathCanvasText(
     paint: Paint,
 ) {
     if (raw.isEmpty()) return
-    val segments = segmentMathText(raw)
+    val segments = cachedMathSegments(raw)
     val hasMath = segments.any { it !is MathSegment.TextSeg }
     if (!hasMath || !isMathEngineReady()) {
         drawMathCanvasTextFallback(canvas, raw, x, y, paint)

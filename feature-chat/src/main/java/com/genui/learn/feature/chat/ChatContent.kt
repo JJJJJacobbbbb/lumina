@@ -127,7 +127,7 @@ private data class StreamScrollSnapshot(
 )
 
 private data class CachedMsgParse(
-    val contentLen: Int,
+    val content: String,
     val status: String,
     val segments: List<MessageSegment>,
     val mdBlocksBySegId: Map<String, List<MdBlock>>,
@@ -329,7 +329,7 @@ fun ChatBody(
                 }
 
                 val cached = parseCache[msg.id]
-                val parsed = if (cached != null && cached.contentLen == msg.content.length && cached.status == msg.status) {
+                val parsed = if (cached != null && cached.content == msg.content && cached.status == msg.status) {
                     cached
                 } else {
                     val segs = GenUiStreamParser.parse(msg.content, isStreaming)
@@ -340,7 +340,7 @@ fun ChatBody(
                             blocksMap[seg.id] = parseMdBlocks(seg.content, isStreaming = isStreaming && isLastSeg)
                         }
                     }
-                    CachedMsgParse(msg.content.length, msg.status, segs, blocksMap).also {
+                    CachedMsgParse(msg.content, msg.status, segs, blocksMap).also {
                         parseCache[msg.id] = it
                     }
                 }
@@ -1222,6 +1222,7 @@ private fun UserMessageRow(
     LaunchedEffect(hashes) {
         attachments = if (hashes.isEmpty()) emptyList() else coordinator.repository.getAttachments(hashes)
     }
+    val parsedContent = remember(message.content) { splitUserFileBlocks(message.content) }
 
     val compact = com.genui.learn.core.design.LocalCompactMode.current
     val thumbSize = if (compact) 60.dp else 88.dp
@@ -1255,7 +1256,41 @@ private fun UserMessageRow(
                 }
             }
         }
-        if (message.content.isNotBlank()) {
+        if (parsedContent.fileNames.isNotEmpty()) {
+            Column(
+                modifier = Modifier.fillMaxWidth(if (compact) 0.88f else 0.82f),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp),
+            ) {
+                parsedContent.fileNames.forEach { fileName ->
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(palette.userBubble)
+                            .border(0.75.dp, palette.hairline, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AttachFile,
+                            contentDescription = null,
+                            tint = palette.textSecondary,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = fileName,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 200.dp),
+                        )
+                    }
+                }
+            }
+        }
+        if (parsedContent.text.isNotBlank()) {
             Box(
                 modifier = Modifier.fillMaxWidth(if (compact) 0.88f else 0.82f),
                 contentAlignment = Alignment.CenterEnd,
@@ -1269,7 +1304,7 @@ private fun UserMessageRow(
                         .clickable { onEditUserMessage(message) },
                 ) {
                     Text(
-                        text = message.content,
+                        text = parsedContent.text,
                         style = MaterialTheme.typography.bodyLarge.copy(
                             fontWeight = FontWeight.Medium,
                             lineHeight = if (compact) 21.sp else 24.sp,

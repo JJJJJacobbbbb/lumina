@@ -77,6 +77,13 @@ class AppPreferences(private val context: Context) {
         }
     }
 
+    suspend fun clearActiveModel() {
+        context.dataStore.edit {
+            it.remove(kProvider)
+            it.remove(kModel)
+        }
+    }
+
     suspend fun setReasoningEffort(effort: String?) {
         context.dataStore.edit {
             if (effort.isNullOrBlank()) {
