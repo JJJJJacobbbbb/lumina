@@ -99,7 +99,7 @@ object WebSearchClassifier {
     fun extractSearchQuery(rawUserMessage: String): String {
         // Strip prepended file attachment blocks like "[文件: foo.kt]\n```...```\n\n"
         val stripped = rawUserMessage
-            .replace(Regex("""\[文件:[^\]]+]\s*```[\s\S]*?```\s*"""), " ")
+            .replace(Regex("""\[文件:[^\]]+]\s*`{3,}[\s\S]*?`{3,}\s*"""), " ")
             .replace(Regex("""\s+"""), " ")
             .trim()
         return stripped.take(180)

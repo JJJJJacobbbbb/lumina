@@ -17,13 +17,6 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.util.UUID
 
-data class PendingFileAttachment(
-    val id: String,
-    val displayName: String,
-    val contentText: String,
-    val sizeBytes: Long,
-)
-
 class ChatCoordinator(
     val repository: ChatRepository,
     private val llmRouter: LlmProvider = LlmRouter(),
@@ -320,49 +313,88 @@ class ChatCoordinator(
                 addImageUri(uri)
                 return@launch
             }
-            val parsed = withContext(Dispatchers.IO) {
-                var name = "未命名文件"
-                context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-                    if (c.moveToFirst()) {
-                        c.getString(0)?.takeIf { it.isNotBlank() }?.let { name = it }
+            val parsed = withContext(Dispatchers.IO) { parseDocument(context, uri) }
+            when (parsed) {
+                is DocumentParse.Text -> {
+                    if (_pendingFiles.value.none { it.id == parsed.attachment.id }) {
+                        _pendingFiles.value = _pendingFiles.value + parsed.attachment
                     }
                 }
-                val maxReadBytes = 128 * 1024
-                val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
-                    val buffer = ByteArray(8192)
-                    val out = java.io.ByteArrayOutputStream()
-                    while (out.size() < maxReadBytes) {
-                        val remain = maxReadBytes - out.size()
-                        val n = input.read(buffer, 0, minOf(buffer.size, remain))
-                        if (n <= 0) break
-                        out.write(buffer, 0, n)
-                    }
-                    out.toByteArray()
-                } ?: return@withContext null
-                val sampleLen = minOf(bytes.size, 2048)
-                var nulCount = 0
-                for (i in 0 until sampleLen) {
-                    if (bytes[i].toInt() == 0) nulCount++
-                }
-                if (nulCount > 0) {
-                    return@withContext PendingFileAttachment("BINARY", name, "", bytes.size.toLong())
-                }
-                val text = bytes.toString(Charsets.UTF_8).take(32000)
-                PendingFileAttachment(
-                    id = "${uri.hashCode()}_${System.currentTimeMillis()}",
-                    displayName = name,
-                    contentText = text,
-                    sizeBytes = bytes.size.toLong(),
-                )
-            }
-            if (parsed == null) {
-                Toast.makeText(context, "无法读取该文件", Toast.LENGTH_SHORT).show()
-            } else if (parsed.id == "BINARY") {
-                Toast.makeText(context, "暂支持文本/代码类文件与图片（${parsed.displayName} 为二进制文件）", Toast.LENGTH_SHORT).show()
-            } else {
-                _pendingFiles.value = _pendingFiles.value + parsed
+                is DocumentParse.Unreadable ->
+                    Toast.makeText(context, "无法读取该文件", Toast.LENGTH_SHORT).show()
+                is DocumentParse.UnsupportedBinary -> Toast.makeText(
+                    context,
+                    "暂支持文本/代码/PDF 与图片（${parsed.name} 为二进制文件）",
+                    Toast.LENGTH_SHORT,
+                ).show()
+                is DocumentParse.Empty -> Toast.makeText(
+                    context,
+                    "${parsed.name} 未能提取到可读文本（可能是扫描版 ${parsed.kind}）",
+                    Toast.LENGTH_SHORT,
+                ).show()
             }
         }
+    }
+
+    private fun parseDocument(context: Context, uri: Uri): DocumentParse {
+        val name = runCatching {
+            var value = "未命名文件"
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst() && !c.isNull(0)) {
+                    c.getString(0)?.takeIf { it.isNotBlank() }?.let { value = it }
+                }
+            }
+            value
+        }.getOrDefault("未命名文件")
+
+        val bytes = runCatching {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                val buffer = ByteArray(8192)
+                val out = java.io.ByteArrayOutputStream()
+                while (out.size() < MAX_DOCUMENT_BYTES) {
+                    val remain = MAX_DOCUMENT_BYTES - out.size()
+                    val n = input.read(buffer, 0, minOf(buffer.size, remain))
+                    if (n <= 0) break
+                    out.write(buffer, 0, n)
+                }
+                out.toByteArray()
+            }
+        }.getOrNull() ?: return DocumentParse.Unreadable(name)
+        if (bytes.isEmpty()) return DocumentParse.Unreadable(name)
+
+        if (PdfTextExtractor.isPdf(bytes)) {
+            val text = runCatching { PdfTextExtractor.extract(bytes) }.getOrNull().orEmpty().trim()
+            if (text.isEmpty()) return DocumentParse.Empty(name, "PDF")
+            return DocumentParse.Text(buildFileAttachment(uri, name, text, bytes.size))
+        }
+
+        val text = decodeDocumentText(bytes) ?: return DocumentParse.UnsupportedBinary(name)
+        if (text.isBlank()) return DocumentParse.Empty(name, "文件")
+        return DocumentParse.Text(buildFileAttachment(uri, name, text, bytes.size))
+    }
+
+    private fun buildFileAttachment(uri: Uri, name: String, text: String, size: Int) =
+        PendingFileAttachment(
+            id = "${uri.hashCode()}_${System.currentTimeMillis()}",
+            displayName = name,
+            contentText = text.take(MAX_DOCUMENT_TEXT_CHARS),
+            sizeBytes = size.toLong(),
+        )
+
+    /** Decodes UTF-8 text, or returns null when the payload is clearly binary / not UTF-8. */
+    private fun decodeDocumentText(bytes: ByteArray): String? {
+        val sample = minOf(bytes.size, 8192)
+        var control = 0
+        for (i in 0 until sample) {
+            val b = bytes[i].toInt() and 0xFF
+            if (b == 0) return null
+            if (b < 0x09 || b in 0x0E..0x1F) control++
+        }
+        if (control * 100 > sample * 5) return null
+        val text = bytes.toString(Charsets.UTF_8)
+        val replacements = text.count { it == '\uFFFD' }
+        if (replacements * 50 > text.length.coerceAtLeast(1)) return null
+        return text
     }
 
     fun switchModel(providerId: String, model: String) {
@@ -457,7 +489,17 @@ class ChatCoordinator(
     }
 
     fun deleteProvider(id: String) {
-        scope.launch { repository.deleteProvider(id) }
+        scope.launch {
+            repository.deleteProvider(id)
+            if (settings.value.activeProviderId == id) {
+                val fallback = providers.value.firstOrNull { it.id != id }
+                if (fallback != null) {
+                    repository.preferences.setActiveModel(fallback.id, fallback.defaultModel)
+                } else {
+                    repository.preferences.clearActiveModel()
+                }
+            }
+        }
     }
 
     fun stopGeneration() {
@@ -488,7 +530,11 @@ class ChatCoordinator(
         val combinedText = buildString {
             if (files.isNotEmpty()) {
                 files.forEach { f ->
-                    append("[文件: ${f.displayName}]\n```\n${f.contentText}\n```\n\n")
+                    val fence = fileFenceFor(f.contentText)
+                    append(FILE_HEADER_PREFIX).append(f.displayName).append("]\n")
+                    append(fence).append('\n')
+                    append(f.contentText).append('\n')
+                    append(fence).append("\n\n")
                 }
             }
             append(userText)
@@ -1128,5 +1174,10 @@ class ChatCoordinator(
             "unreachable" in m ||
             "failed to connect" in m ||
             "unexpected end" in m
+    }
+
+    private companion object {
+        const val MAX_DOCUMENT_BYTES = 4 * 1024 * 1024
+        const val MAX_DOCUMENT_TEXT_CHARS = 32_000
     }
 }

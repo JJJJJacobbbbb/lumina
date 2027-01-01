@@ -180,6 +180,18 @@ class AttachmentStore(
         pair
     }
 
+    suspend fun deleteAttachment(hash: String) = withContext(Dispatchers.IO) {
+        ephemeralMap.remove(hash)
+        synchronized(base64Cache) { base64Cache.remove(hash) }
+        val entity = attachmentDao.getByHash(hash) ?: return@withContext
+        val root = runCatching { dir.canonicalFile }.getOrNull()
+        val target = runCatching { File(entity.localPath).canonicalFile }.getOrNull()
+        if (root != null && target != null && target.path.startsWith(root.path + File.separator)) {
+            runCatching { target.delete() }
+        }
+        attachmentDao.deleteByHash(hash)
+    }
+
     private fun scaleDown(src: Bitmap, maxEdge: Int): Bitmap {
         val w = src.width
         val h = src.height

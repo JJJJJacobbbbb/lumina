@@ -129,7 +129,11 @@ class ChatRepository(
     }
 
     suspend fun deleteConversation(id: String) {
-        db.conversationDao().softDelete(id, System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        val messages = db.messageDao().listByConversation(id)
+        db.conversationDao().softDelete(id, now)
+        db.messageDao().softDeleteByConversation(id, now)
+        releaseAttachmentsIfUnused(collectAttachmentHashes(messages))
     }
 
     suspend fun listMessages(conversationId: String): List<MessageEntity> =
@@ -182,7 +186,21 @@ class ChatRepository(
     }
 
     suspend fun softDeleteMessagesFrom(conversationId: String, fromCreatedAt: Long) {
-        db.messageDao().softDeleteFrom(conversationId, fromCreatedAt, System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        val messages = db.messageDao().listByConversation(conversationId).filter { it.createdAt >= fromCreatedAt }
+        db.messageDao().softDeleteFrom(conversationId, fromCreatedAt, now)
+        releaseAttachmentsIfUnused(collectAttachmentHashes(messages))
+    }
+
+    private fun collectAttachmentHashes(messages: List<MessageEntity>): Set<String> =
+        messages.flatMapTo(HashSet()) { decodeAttachmentHashes(it.attachmentHashesJson) }
+
+    private suspend fun releaseAttachmentsIfUnused(candidates: Set<String>) {
+        if (candidates.isEmpty()) return
+        val stillReferenced = db.messageDao().listActiveAttachmentHashesJson()
+            .flatMapTo(HashSet()) { decodeAttachmentHashes(it) }
+        candidates.filterNot { it in stillReferenced }
+            .forEach { attachmentStore.deleteAttachment(it) }
     }
 
     suspend fun saveProvider(entity: ProviderEntity, apiKey: String) {
